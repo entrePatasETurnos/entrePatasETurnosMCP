@@ -60,6 +60,7 @@ Check it is alive: `curl http://127.0.0.1:8000/healthz` → `ok`.
 uv run pytest                         # all tests
 uv run ruff check . && uv run mypy    # lint and strict type check
 scripts/container-smoke-test.sh       # build the image and check it hardened (needs Docker)
+SKIP_BUILD=1 IMAGE=<tag> scripts/container-smoke-test.sh   # check an already-built image (what CI does)
 ```
 
 ## 4. Container
@@ -122,6 +123,58 @@ All of them are `MCP_*` environment variables. Locally they can also go in `.env
 | `MCP_MAX_REQUEST_BYTES` / `MCP_MAX_SESSIONS` | `1048576` / `50` | Limits |
 | `MCP_K8S_API_URL`, `MCP_K8S_TIMEOUT_SECONDS`, `MCP_K8S_TOKEN_PATH`, `MCP_K8S_CA_PATH` | in-cluster defaults | Where and how to run TokenReview |
 
+## Continuous integration
+
+[![CI](https://github.com/entrePatasETurnos/entrePatasETurnosMCP/actions/workflows/ci.yaml/badge.svg)](https://github.com/entrePatasETurnos/entrePatasETurnosMCP/actions/workflows/ci.yaml)
+
+`.github/workflows/ci.yaml`, modelled on entrePatasETurnosAPI's pipeline. Contract:
+[`specs/002-ci-github-actions/`](specs/002-ci-github-actions/).
+
+```text
+Publication gate ─┬─ Code checks ─┐
+                  └─ Tests ───────┴─ Docker image ─ Container check ─┬─ Docker Hub ─ Deployment handoff
+                                                                     └──────────────────────────── Summary
+```
+
+| Stage | What it does |
+|---|---|
+| Publication gate | Decides whether the run publishes (only a push or manual run on `main`); then checks that the 6 settings below exist, without printing them |
+| Code checks | `ruff check`, `ruff format --check`, `mypy` (strict) |
+| Tests | `pytest`; the summary shows counts read from the JUnit report |
+| Docker image | Builds the image **once** (linux/amd64) and hands it on as a checksummed tarball |
+| Container check | Runs `scripts/container-smoke-test.sh` against **that** image, hardened as in the cluster |
+| Docker Hub | Pushes `sha-<commit>` (immutable, never re-pushed) and `latest`, both naming one digest |
+| Deployment handoff | Asks deployEntrePatasETurnos to deploy `sha-<commit>` (same five-input contract as the API) |
+
+**Pull requests** run everything up to Container check and never publish or deploy; they need no settings.
+**Pushes to `main`** also publish and hand off the deployment.
+
+### Repository configuration to create
+
+GitHub → this repository → **Settings → Secrets and variables → Actions**. Repository level, as in the API and
+web repositories.
+
+| Kind | Name | Value | Minimum permission |
+|---|---|---|---|
+| Variable | `DOCKERHUB_IMAGE` | `entrepataseturnos/entrepataseturnos-mcp` | — |
+| Variable | `DEPLOY_REPOSITORY` | `entrePatasETurnos/deployEntrePatasETurnos` | — |
+| Variable | `DEPLOY_WORKFLOW` | `cd.yaml` | — |
+| Secret | `DOCKERHUB_USERNAME` | Docker Hub account name | — |
+| Secret | `DOCKERHUB_TOKEN` | Docker Hub personal access token | **Read & Write** |
+| Secret | `DEPLOY_DISPATCH_TOKEN` | Fine-grained GitHub token, access to **only** deployEntrePatasETurnos | **Actions: Read and write** (Metadata: Read is automatic) |
+
+The Docker Hub and dispatch token values can be the same as the API repository's (GitHub does not share
+repository secrets, so copy them). When the dispatch token expires, the Deployment handoff box says so; renew it and
+update the secret.
+
+### Dependencies outside this repository
+
+- **D-101**: deployEntrePatasETurnos must add an `mcp` component (profile in `cd.yaml`, manifests, image pin). Until
+  then the handoff is accepted here (`Deployment: requested`) but that repository's `cd` run fails with
+  "not a deployable component".
+- **D-102**: the Docker Hub repository `entrepataseturnos/entrepataseturnos-mcp` must exist, or the account must be
+  allowed to create it on first push.
+
 ## Notes on the SDK
 
 - In `mcp` 2.x, `FastMCP` was renamed to `MCPServer` (`from mcp.server.mcpserver import MCPServer`). Tutorials for
@@ -133,5 +186,6 @@ All of them are `MCP_*` environment variables. Locally they can also go in `.env
 - [x] Minimal server with a `hello` tool, tested with the MCP Inspector and Claude Code
 - [x] Packaged as a uv project; container image built and hardened
 - [x] Only the agent can call the server (Kubernetes TokenReview)
+- [x] CI: checks, tests, image, container check, publish, deployment handoff
 - [ ] Tools that call the entrePatasETurnos API (`entrepataseturnos/api`) with `httpx`
 - [ ] Cluster manifests in deployEntrePatasETurnos (D-001 to D-006)

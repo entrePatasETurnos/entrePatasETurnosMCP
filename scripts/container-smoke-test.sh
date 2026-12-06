@@ -6,11 +6,15 @@
 #   IMAGE              image tag to build            (default entrepataseturnos/mcp:smoke)
 #   HOST_PORT          host port to publish          (default 18000)
 #   EXPECT_MCP_STATUS  expected status of POST /mcp  (default 401: auth on, no token)
+#   SKIP_BUILD=1       use the existing local IMAGE instead of building it (CI: checks the exact
+#                      image the pipeline built and will publish)
 set -euo pipefail
 
 IMAGE="${IMAGE:-entrepataseturnos/mcp:smoke}"
 HOST_PORT="${HOST_PORT:-18000}"
 EXPECT_MCP_STATUS="${EXPECT_MCP_STATUS:-401}"
+SKIP_BUILD="${SKIP_BUILD:-0}"
+PASSED=0
 NAME="mcp-smoke-$$"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # Fake service-account files live in a named volume, not a bind mount: works whatever folders
@@ -23,13 +27,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-pass() { printf '  ok   %s\n' "$1"; }
+pass() { printf '  ok   %s\n' "$1"; PASSED=$((PASSED + 1)); }
 fail() { printf '  FAIL %s\n' "$1"; docker logs "$NAME" 2>&1 | tail -30 || true; exit 1; }
 
-echo "== build $IMAGE"
-start=$(date +%s)
-docker build -q -t "$IMAGE" "$ROOT" >/dev/null
-echo "   built in $(( $(date +%s) - start ))s, size $(docker image inspect -f '{{.Size}}' "$IMAGE" | awk '{printf "%.0f MB", $1/1000000}')"
+image_size() { docker image inspect -f '{{.Size}}' "$IMAGE" | awk '{printf "%.0f MB", $1/1000000}'; }
+if [ "$SKIP_BUILD" = "1" ]; then
+  docker image inspect "$IMAGE" >/dev/null 2>&1 \
+    || { echo "  FAIL image $IMAGE not found locally (SKIP_BUILD=1)"; exit 1; }
+  echo "== using existing image $IMAGE (size $(image_size))"
+else
+  echo "== build $IMAGE"
+  start=$(date +%s)
+  docker build -q -t "$IMAGE" "$ROOT" >/dev/null
+  echo "   built in $(( $(date +%s) - start ))s, size $(image_size)"
+fi
 
 echo "== image checks"
 [ "$(docker run --rm --entrypoint id "$IMAGE" -u)" = "10001" ] && pass "runs as UID 10001" || fail "runs as UID 10001"
@@ -95,4 +106,7 @@ code=$(docker inspect -f '{{.State.ExitCode}}' "$NAME")
 [ "$took" -lt 10 ] && pass "stopped in ${took}s" || fail "stopped in < 10s (took ${took}s)"
 [ "$code" = "0" ] && pass "exit code 0" || fail "exit code 0 (got $code)"
 
-echo "ALL CHECKS PASSED"
+echo "ALL CHECKS PASSED ($PASSED checks)"
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "checks=$PASSED checks passed" >> "$GITHUB_OUTPUT"
+fi
