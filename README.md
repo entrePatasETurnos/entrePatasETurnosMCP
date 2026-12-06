@@ -1,122 +1,137 @@
 # entrePatasETurnos MCP
 
-A study project: an [MCP](https://modelcontextprotocol.io) server for the entrePatasETurnos pet
-services, built with the official MCP Python SDK. The server will expose tools that call the
-entrePatasETurnos API (image `entrepataseturnos/api`).
+An [MCP](https://modelcontextprotocol.io) server for the entrePatasETurnos pet services, built with the official
+MCP Python SDK (`mcp` 2.x). It speaks the **Streamable HTTP** transport at `/mcp`, runs in a hardened container,
+and accepts calls **only from the project's agent**.
 
-## Project files
+Design and decisions: [`specs/001-mcp-http-docker-server/`](specs/001-mcp-http-docker-server/)
+(spec, plan, research, contracts).
 
-| File | Purpose |
+## Project layout
+
+| Path | Purpose |
 |---|---|
-| `server.py` | The MCP server and its tools |
-| `requirements.txt` | Python dependencies, pinned |
-| `.env` | Local settings (`MCP_*` variables). Never committed |
-| `Dockerfile` | Container image for CI/CD |
-| `.dockerignore` | Files kept out of the image |
+| `src/entrepataseturnos_mcp/app.py` | Builds the MCP server and its HTTP app: `/mcp` and `/healthz`, nothing else |
+| `src/entrepataseturnos_mcp/auth.py` | Checks the agent's Kubernetes token (TokenReview), with a cache and fail-closed behavior |
+| `src/entrepataseturnos_mcp/settings.py` | `MCP_*` settings, checked when the server starts |
+| `src/entrepataseturnos_mcp/cli.py` | Entrypoint `entrepataseturnos-mcp`: exit codes, graceful stop |
+| `src/entrepataseturnos_mcp/log_config.py` | Logs to stdout; one line per refused request (never tokens) |
+| `src/entrepataseturnos_mcp/tools/` | The MCP tools (`hello` for now) and per-call logging |
+| `tests/` | Contract, integration and unit tests (no network, no cluster needed) |
+| `scripts/container-smoke-test.sh` | Builds the image and checks it running hardened |
+| `pyproject.toml`, `uv.lock` | Dependencies, pinned and locked |
+| `.env.example` | Template for your local `.env` (never commit `.env`) |
 
 ## Requirements
 
-- Python 3.13
+- [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 for you)
+- Docker (for the image)
 - Node.js (only for the MCP Inspector)
 
-## 1. Set up the environment
+## 1. Set up
 
 ```sh
-python3 -m venv .venv            # create an isolated environment for this project
-source .venv/bin/activate        # activate it (the prompt shows "(.venv)")
-pip install -r requirements.txt  # install the dependencies
+uv sync                    # creates .venv from uv.lock, dev tools included
+cp .env.example .env       # local settings: 127.0.0.1, auth disabled for development
 ```
 
-Activate the environment again (`source .venv/bin/activate`) in every new terminal.
+## 2. Run locally
 
-> Use `pip install -r requirements.txt`, not `pip install .`: the project has no
-> `pyproject.toml`, so `pip install .` fails with *"Directory '.' is not installable"*.
+```sh
+uv run entrepataseturnos-mcp
+```
 
-### Dependencies
+The server listens on **http://127.0.0.1:8000/mcp**. With the `.env.example` settings it logs
+`WARNING auth disabled: local development only`. This mode is allowed **only** on a loopback address: the
+server refuses to start with `MCP_AUTH_DISABLED=true` on any other host.
 
-| Package | Why |
+Check it is alive: `curl http://127.0.0.1:8000/healthz` → `ok`.
+
+### Connect a client
+
+- **MCP Inspector**: `npx @modelcontextprotocol/inspector` → Transport *Streamable HTTP*, URL
+  `http://127.0.0.1:8000/mcp` → **Connect** → **Tools → hello**.
+- **Claude Code**: `claude mcp add --transport http entrepataseturnos http://127.0.0.1:8000/mcp`, then `/mcp` in
+  a new session.
+
+## 3. Test
+
+```sh
+uv run pytest                         # all tests
+uv run ruff check . && uv run mypy    # lint and strict type check
+scripts/container-smoke-test.sh       # build the image and check it hardened (needs Docker)
+```
+
+## 4. Container
+
+```sh
+docker build -t entrepataseturnos/mcp:dev .
+```
+
+The image runs as UID **10001**, works on a **read-only** root filesystem, needs no Linux capabilities and has
+**no secrets** inside. It has a `HEALTHCHECK` on `/healthz` and stops cleanly on `SIGTERM` (exit 0, under 8 s).
+
+In the container auth is **on**: the server needs `MCP_ALLOWED_SERVICE_ACCOUNT` plus the service-account token
+and CA files that Kubernetes mounts, and exits with code **2** naming any missing or invalid setting.
+
+## Security model
+
+The only consumer is the project's agent, running in the same Kubernetes namespace.
+
+1. The agent's pod gets a **projected service-account token**: short-lived (1 hour or less), rotated by Kubernetes,
+   valid only for audience `entrepataseturnos-mcp`. It sends the token as `Authorization: Bearer <token>`.
+2. The server checks every token with the Kubernetes **TokenReview** API. It accepts the request only if the token
+   is valid, carries this server's audience and belongs to exactly `MCP_ALLOWED_SERVICE_ACCOUNT`. Everything else
+   gets the same `401`. If the check cannot run, the request is refused (**fail closed**).
+3. A successful check is cached for 30 s (keyed by a hash of the token, never the token itself). Concurrent first
+   requests share one check.
+4. Also enforced by the server: `Host`/`Origin` allow-lists (DNS-rebinding protection), a 1 MiB request limit,
+   at most 50 sessions, and only two paths (`/mcp`, `/healthz`). Refusals are logged without credentials.
+
+There are no shared secrets between the agent and the server.
+
+### What deployEntrePatasETurnos must provide
+
+This repository is only the server. The cluster side lives in deployEntrePatasETurnos. The full contract is in
+[`contracts/configuration.md`](specs/001-mcp-http-docker-server/contracts/configuration.md).
+
+| # | Needed |
 |---|---|
-| `mcp` | Official MCP Python SDK: `MCPServer`, the `@mcp.tool()` decorator, the HTTP transport |
-| `httpx` | HTTP client for calling the entrePatasETurnos API |
-| `uvicorn` | ASGI server that serves the MCP app over HTTP |
-| `pydantic-settings` | Reads and validates `MCP_*` settings from the environment |
-| `python-dotenv` | Loads `.env` when running locally |
+| D-001 | A `ClusterIP` Service only: no Ingress, NodePort or LoadBalancer |
+| D-002 | A default-deny NetworkPolicy, plus ingress from the agent's pods to TCP 8000 |
+| D-003 | A projected token on the agent's pod (`audience: entrepataseturnos-mcp`, `expirationSeconds` ≤ 3600), sent on each call |
+| D-004 | A ServiceAccount for the server bound to `system:auth-delegator`, and nothing else |
+| D-005 | Pod `securityContext`: UID 10001, non-root, no privilege escalation, read-only root filesystem, drop ALL capabilities, `RuntimeDefault` seccomp |
+| D-006 | Env: `MCP_ALLOWED_SERVICE_ACCOUNT`, `MCP_TOKEN_AUDIENCE`, `MCP_ALLOWED_HOSTS` (the Service DNS names), `MCP_API_BASE_URL` |
 
-## 2. Run the server
+## Settings
 
-```sh
-python server.py
-```
+All of them are `MCP_*` environment variables. Locally they can also go in `.env`.
 
-The server listens on **http://127.0.0.1:8000/mcp** (streamable HTTP transport). Keep the terminal
-open; stop it with `Ctrl+C`.
+| Variable | Default | Meaning |
+|---|---|---|
+| `MCP_HOST` / `MCP_PORT` | `0.0.0.0` / `8000` | Listening address and port |
+| `MCP_LOG_LEVEL` | `INFO` | `DEBUG` … `CRITICAL` |
+| `MCP_API_BASE_URL` | `http://eptu-api` | The entrePatasETurnos API (used by future tools) |
+| `MCP_API_TIMEOUT_SECONDS` | `10` | Timeout for API calls |
+| `MCP_AUTH_DISABLED` | `false` | Local development only, loopback hosts only |
+| `MCP_ALLOWED_SERVICE_ACCOUNT` | (required when auth is on) | e.g. `system:serviceaccount:eptu:eptu-agent` |
+| `MCP_TOKEN_AUDIENCE` | `entrepataseturnos-mcp` | Audience the agent's token must carry |
+| `MCP_ALLOWED_HOSTS` | `["localhost:*","127.0.0.1:*"]` | Allowed `Host` headers (JSON list) |
+| `MCP_ALLOWED_ORIGINS` | `[]` | Allowed browser `Origin`s (JSON list) |
+| `MCP_MAX_REQUEST_BYTES` / `MCP_MAX_SESSIONS` | `1048576` / `50` | Limits |
+| `MCP_K8S_API_URL`, `MCP_K8S_TIMEOUT_SECONDS`, `MCP_K8S_TOKEN_PATH`, `MCP_K8S_CA_PATH` | in-cluster defaults | Where and how to run TokenReview |
 
-Host and port come from `MCP_HOST` and `MCP_PORT` (in `.env` or the shell). If port 8000 is busy:
+## Notes on the SDK
 
-```sh
-MCP_PORT=8001 python server.py
-```
-
-Opening the URL in a browser shows nothing useful: an MCP server talks to MCP clients. Use one of
-the options below.
-
-## 3. Test the server
-
-### Option A: MCP Inspector
-
-In a second terminal:
-
-```sh
-npx @modelcontextprotocol/inspector
-```
-
-In the browser page that opens:
-
-1. **Transport**: Streamable HTTP
-2. **URL**: `http://127.0.0.1:8000/mcp`
-3. Click **Connect**, then **Tools → hello**, type a name and click **Run**.
-
-### Option B: Claude Code
-
-With the server running:
-
-```sh
-claude mcp add --transport http entrepataseturnos http://127.0.0.1:8000/mcp
-```
-
-Start a new Claude Code session and ask it to use the `hello` tool. Run `/mcp` to check the
-connection.
-
-## How `server.py` works
-
-```python
-mcp = MCPServer(name="entrepataseturnos", instructions="...")
-
-@mcp.tool()
-def hello(name: str) -> str:
-    """Greet someone. A first tool to check the server works."""
-    return f"Olá, {name}! O servidor MCP está funcionando."
-
-mcp.run(transport="streamable-http", host="127.0.0.1", port=8000)
-```
-
-- `load_dotenv()` loads `.env` into the environment.
-- `MCPServer(...)` creates the server; `instructions` tells the AI what the server is for.
-- `@mcp.tool()` turns a Python function into a tool: its arguments become the tool's inputs and
-  its docstring becomes the description the AI reads.
-- `mcp.run(transport="streamable-http", ...)` serves it over HTTP, the same transport used in Docker
-  and Kubernetes.
-
-> In `mcp` 2.x, `FastMCP` was renamed to `MCPServer` (`from mcp.server.mcpserver import MCPServer`).
-> Tutorials written for 1.x use `from mcp.server.fastmcp import FastMCP`, which no longer works.
+- In `mcp` 2.x, `FastMCP` was renamed to `MCPServer` (`from mcp.server.mcpserver import MCPServer`). Tutorials for
+  1.x that use `from mcp.server.fastmcp import FastMCP` no longer apply.
+- The SDK's own MCP client runs on `httpx2` (bundled with `mcp` 2.x), not `httpx`.
 
 ## Roadmap
 
-- [x] Step 1: dependencies (`requirements.txt`)
-- [x] Step 2: minimal server with a `hello` tool
-- [x] Step 3: test with MCP Inspector and Claude Code
-- [ ] Step 4: a tool that calls `entrepataseturnos/api` with `httpx`
-- [ ] Step 5: build and run with Docker
-
-> The `Dockerfile` still installs from `pyproject.toml`/`uv.lock` with `uv`. It will be switched to
-> `requirements.txt` in step 5; until then `docker build` fails.
+- [x] Minimal server with a `hello` tool, tested with the MCP Inspector and Claude Code
+- [x] Packaged as a uv project; container image built and hardened
+- [x] Only the agent can call the server (Kubernetes TokenReview)
+- [ ] Tools that call the entrePatasETurnos API (`entrepataseturnos/api`) with `httpx`
+- [ ] Cluster manifests in deployEntrePatasETurnos (D-001 to D-006)

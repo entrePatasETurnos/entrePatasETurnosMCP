@@ -44,7 +44,8 @@ FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
-COPY --from=build --chown=app:app /app/.venv /app/.venv
+# Owned by root and only readable by `app`: the server cannot modify its own code.
+COPY --from=build /app/.venv /app/.venv
 
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
@@ -53,8 +54,10 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     MCP_PORT=8000 \
     MCP_API_BASE_URL=http://eptu-api
 
-# Secrets (MCP_GOOGLE_CLIENT_SECRET, MCP_REDIS_URL, MCP_TOKEN_ENCRYPTION_KEY) are never baked in:
-# pass them at runtime (--env-file .env locally, a Kubernetes Secret in the cluster).
+# No secrets are baked in. The only credential the server uses is its own service-account token,
+# mounted by Kubernetes at runtime; the agent's identity is set with MCP_ALLOWED_SERVICE_ACCOUNT.
+# The image runs on a read-only root filesystem: bytecode is compiled at build time and nothing is
+# written at runtime except stdout/stderr.
 
 USER app
 WORKDIR /app
@@ -63,5 +66,7 @@ EXPOSE 8000
 # The slim image has no curl; use Python's stdlib against the liveness endpoint.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD ["python", "-c", "import os,urllib.request,sys; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"MCP_PORT\",\"8000\")}/healthz', timeout=3); sys.exit(0)"]
+
+STOPSIGNAL SIGTERM
 
 CMD ["entrepataseturnos-mcp"]
