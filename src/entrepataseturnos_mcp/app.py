@@ -1,4 +1,7 @@
-"""Builds the MCP server and its ASGI app: /mcp (Streamable HTTP) and /healthz, nothing else (FR-018)."""
+"""Builds the MCP server and its ASGI app: /mcp (Streamable HTTP) and /healthz, nothing else.
+
+The address set is owned by spec 003 (FR-001 to FR-005; it supersedes spec 001 FR-018).
+"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -10,6 +13,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
+from starlette.routing import Route
 
 from entrepataseturnos_mcp import __version__
 from entrepataseturnos_mcp.auth import K8sTokenReviewVerifier
@@ -20,6 +24,9 @@ from entrepataseturnos_mcp.tools import register_tools, tool_call_logging
 SERVER_NAME = "entrepataseturnos"
 SERVER_INSTRUCTIONS = "Tools for the entrePatasETurnos pet services."
 MCP_PATH = "/mcp"
+HEALTHZ_PATH = "/healthz"
+# The complete set of HTTP paths this server answers on (spec 003). Not configurable.
+ALLOWED_PATHS: tuple[str, ...] = (MCP_PATH, HEALTHZ_PATH)
 
 
 async def healthz(_request: Request) -> Response:
@@ -47,7 +54,7 @@ def build_mcp(settings: Settings, verifier: TokenVerifier | None = None) -> MCPS
         auth=auth,
     )
     register_tools(mcp)
-    mcp.custom_route("/healthz", methods=["GET"])(healthz)
+    mcp.custom_route(HEALTHZ_PATH, methods=["GET"])(healthz)
     return mcp
 
 
@@ -65,6 +72,12 @@ def build_app(settings: Settings, verifier: TokenVerifier | None = None) -> Star
             allowed_origins=settings.allowed_origins,
         ),
     )
+    # /mcp/ and /healthz/ answer 404, not a 307 that reveals the real path (spec 003 research R3).
+    app.router.redirect_slashes = False
+    for route in app.router.routes:
+        if isinstance(route, Route) and route.path == HEALTHZ_PATH and route.methods is not None:
+            # FR-004: GET only; Starlette adds HEAD to every GET route.
+            route.methods.discard("HEAD")
     app.add_middleware(RefusalLoggingMiddleware)
 
     used_verifier = mcp._token_verifier  # noqa: SLF001 - the verifier the SDK actually wired in

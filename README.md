@@ -87,7 +87,11 @@ The only consumer is the project's agent, running in the same Kubernetes namespa
 3. A successful check is cached for 30 s (keyed by a hash of the token, never the token itself). Concurrent first
    requests share one check.
 4. Also enforced by the server: `Host`/`Origin` allow-lists (DNS-rebinding protection), a 1 MiB request limit,
-   at most 50 sessions, and only two paths (`/mcp`, `/healthz`). Refusals are logged without credentials.
+   at most 50 sessions, and only two paths. `/mcp` is the only application address; `/healthz` is the one
+   exception, GET-only and unauthenticated, for health checks. Every other path (`/api/chat`, `/mcp/` and other
+   trailing-slash variants included) answers `404`, and CI fails if a new route appears
+   ([address contract](specs/003-mcp-only-endpoint/contracts/http-endpoints.md)). Refusals are logged without
+   credentials.
 
 There are no shared secrets between the agent and the server.
 

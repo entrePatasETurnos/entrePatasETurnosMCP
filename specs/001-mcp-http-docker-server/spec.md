@@ -131,7 +131,7 @@ An operator runs the same image in different environments (a developer laptop, t
 #### Access control (single trusted consumer)
 
 - **FR-017**: The server MUST serve the MCP address only to the project's agent, the single authorized consumer. Every other caller MUST be refused.
-- **FR-018**: The server MUST expose exactly two addresses on one port: the MCP address (FR-001) and the health address (FR-012). Every other path MUST answer "not found".
+- **FR-018**: The server MUST expose exactly two addresses on one port: the MCP address (FR-001) and the health address (FR-012). Every other path MUST answer "not found". *(Superseded by spec 003 [FR-001–FR-005](../003-mcp-only-endpoint/spec.md), which owns the address set: `/mcp` plus `/healthz` as the only exception.)*
 - **FR-019**: Every request to the MCP address MUST carry a credential proving the agent's workload identity. The server MUST verify it on every request and reject a missing, invalid, expired, wrong-audience or wrong-identity credential with an "unauthorized" answer before any tool runs.
 - **FR-020**: The agent's credential MUST be short-lived (1 hour or less), issued and rotated automatically by the platform, bound to the agent's running workload, and valid only for this server (its audience). No long-lived shared secret may be needed to call the server.
 - **FR-021**: The identity the server accepts (namespace and workload identity of the agent) MUST be a runtime setting, so the allowed caller can change without rebuilding the image.

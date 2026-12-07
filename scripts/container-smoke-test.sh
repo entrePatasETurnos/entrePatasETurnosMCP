@@ -79,6 +79,17 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Authorization: Bearer 
 code=$(curl -s -o /dev/null -w '%{http_code}' "$base/")
 [ "$code" = "404" ] && pass "GET / -> 404" || fail "GET / -> 404 (got $code)"
 
+echo "== only /mcp and /healthz exist (spec 003)"
+code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/chat")
+[ "$code" = "404" ] && pass "POST /api/chat -> 404" || fail "POST /api/chat -> 404 (got $code)"
+code=$(curl -s -o /dev/null -w '%{http_code}' "$base/mcp/")
+[ "$code" = "404" ] && pass "GET /mcp/ -> 404 (no redirect)" || fail "GET /mcp/ -> 404, no redirect (got $code)"
+if curl -s -D - -o /dev/null "$base/healthz" | grep -iq '^server:'; then
+  fail "no Server header"
+else
+  pass "no Server header"
+fi
+
 echo "== health check (US4)"
 for _ in $(seq 1 40); do
   status=$(docker inspect -f '{{.State.Health.Status}}' "$NAME")
