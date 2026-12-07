@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import ssl
 from pathlib import Path
 from typing import Any
 
@@ -192,6 +193,19 @@ async def test_default_client_trusts_the_cluster_ca(auth_settings: Settings) -> 
     assert verifier._http() is client  # noqa: SLF001 - built once
     await verifier.aclose()
     assert client.is_closed
+
+
+def test_cluster_ca_without_key_usage_is_accepted() -> None:
+    """The microk8s CA has no keyUsage; Python 3.13's strict default rejected it."""
+    import certifi
+
+    from entrepataseturnos_mcp.auth import cluster_ssl_context
+
+    context = cluster_ssl_context(Path(certifi.where()))
+    assert not context.verify_flags & ssl.VERIFY_X509_STRICT
+    # Everything else about verification stays on.
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname
 
 
 async def test_bad_ca_file_fails_closed(auth_settings: Settings, caplog: pytest.LogCaptureFixture) -> None:

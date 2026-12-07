@@ -14,6 +14,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import anyio
@@ -86,6 +87,20 @@ class _Rejected(Exception):
         self.reason = reason
 
 
+def cluster_ssl_context(ca_path: Path) -> ssl.SSLContext:
+    """TLS context for the Kubernetes API server, trusting only the cluster CA.
+
+    Python 3.13 turned on VERIFY_X509_STRICT in create_default_context(). The microk8s
+    cluster CA has no keyUsage extension, so strict mode rejects it ("CA cert does not
+    include key usage extension") and every TokenReview failed closed: the server
+    refused every caller. Only that strictness flag is cleared; the chain is still
+    verified against the cluster CA alone, and the hostname is still checked.
+    """
+    context = ssl.create_default_context(cafile=str(ca_path))
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    return context
+
+
 class K8sTokenReviewVerifier:
     """`mcp.server.auth.provider.TokenVerifier` backed by the Kubernetes TokenReview API."""
 
@@ -107,7 +122,7 @@ class K8sTokenReviewVerifier:
     def _http(self) -> httpx.AsyncClient:
         # Built on first use: a bad CA file then fails one review (closed), not the whole process.
         if self._client is None:
-            context = ssl.create_default_context(cafile=str(self._ca_path))
+            context = cluster_ssl_context(self._ca_path)
             self._client = httpx.AsyncClient(base_url=self._api_url, verify=context, timeout=self._timeout)
         return self._client
 
