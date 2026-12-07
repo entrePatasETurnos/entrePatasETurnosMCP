@@ -6,6 +6,7 @@ Uses the SDK's own client (which runs on `httpx2`) against the in-process app.
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import anyio
@@ -15,7 +16,11 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from starlette.applications import Starlette
 
-from tests.conftest import BASE_URL, running
+from entrepataseturnos_mcp import agent_profile
+from entrepataseturnos_mcp.api_client import CREDENTIAL_META_KEY, ApiClient
+from entrepataseturnos_mcp.app import build_app
+from entrepataseturnos_mcp.tools.inventory import INVENTORY
+from tests.conftest import BASE_URL, OWNER_TOKEN, FakeApi, running
 
 pytestmark = pytest.mark.anyio
 
@@ -40,8 +45,41 @@ async def test_initialize_returns_server_identity(dev_app: Starlette) -> None:
         async with http, streamable_http_client(f"{BASE_URL}/mcp", http_client=http) as streams:
             async with ClientSession(streams[0], streams[1]) as session:
                 init = await session.initialize()
-    assert init.server_info.name == "entrepataseturnos"
-    assert init.instructions == "Tools for the entrePatasETurnos pet services."
+    assert init.server_info.name == "patu"
+    assert init.server_info.title == "Patu, entre Patas e Turnos"
+    assert init.server_info.description == agent_profile.DESCRIPTION
+    assert init.instructions == agent_profile.INSTRUCTIONS
+
+
+def test_identity_texts_match_the_contract() -> None:
+    """Spec 004 FR-012: the published texts are the contract's, verbatim."""
+    contract = (
+        Path(__file__).resolve().parents[2] / "specs" / "004-api-tools" / "contracts" / "mcp-server-identity.md"
+    ).read_text(encoding="utf-8")
+    assert f"| `serverInfo.name` | `{agent_profile.NAME}` |" in contract
+    assert f"| `serverInfo.title` | `{agent_profile.TITLE}` |" in contract
+    assert f"| `serverInfo.description` | `{agent_profile.DESCRIPTION}` |" in contract
+    assert f"```text\n{agent_profile.INSTRUCTIONS}\n```" in contract
+
+
+async def test_tools_list_has_hello_and_the_43_api_tools(dev_app: Starlette) -> None:
+    async with running(dev_app), mcp_session(dev_app) as session:
+        await session.initialize()
+        names = {t.name for t in (await session.list_tools()).tools}
+    assert names == {spec.name for spec in INVENTORY} | {"hello"}
+    assert len(names) == 44
+
+
+async def test_person_token_travels_in_meta_over_http(settings_factory: Any, fake_api: FakeApi) -> None:
+    """Spec 004 R1: `_meta` survives the Streamable HTTP transport and reaches the API as Bearer."""
+    settings = settings_factory()
+    app = build_app(settings, api=ApiClient(settings, http_client=fake_api.client()))
+    fake_api.answer((200, {"items": []}))
+    async with running(app), mcp_session(app) as session:
+        await session.initialize()
+        result = await session.call_tool("pets_list_all", {}, meta={CREDENTIAL_META_KEY: OWNER_TOKEN})
+    assert result.is_error is False
+    assert fake_api.last.headers["Authorization"] == f"Bearer {OWNER_TOKEN}"
 
 
 async def test_tools_list_describes_hello(dev_app: Starlette) -> None:
@@ -50,7 +88,7 @@ async def test_tools_list_describes_hello(dev_app: Starlette) -> None:
         tools = (await session.list_tools()).tools
 
     hello = next(t for t in tools if t.name == "hello")
-    assert hello.description == "Greet someone. A first tool to check the server works."
+    assert hello.description == "Greet someone. Connectivity check only: proves the server answers."
     schema = hello.input_schema
     assert schema["required"] == ["name"]
     name = schema["properties"]["name"]

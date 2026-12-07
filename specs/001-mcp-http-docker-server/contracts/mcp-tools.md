@@ -2,6 +2,8 @@
 
 ## Server identity (`initialize` result)
 
+> Superseded by spec 004: see `specs/004-api-tools/contracts/mcp-server-identity.md` (the server is now Patu).
+
 | Field | Value |
 |---|---|
 | `serverInfo.name` | `entrepataseturnos` |
@@ -13,7 +15,7 @@
 
 Verifies a deployment end to end (FR-003).
 
-**Description** (what the AI reads): `Greet someone. A first tool to check the server works.`
+**Description** (what the AI reads): `Greet someone. Connectivity check only: proves the server answers.`
 
 **Input schema**:
 
@@ -38,4 +40,4 @@ Verifies a deployment end to end (FR-003).
 
 - It has a description and a typed input schema with per-field descriptions.
 - Upstream failures (entrePatasETurnos API errors, timeouts after `MCP_API_TIMEOUT_SECONDS`) come back as `isError: true` with a readable message. They are never raised as transport errors and never crash the session.
-- Every call is logged once: `tool=<name> outcome=ok|error duration_ms=<n> client=<client_id>`. Arguments are not logged.
+- Every call is logged once: `tool=<name> outcome=ok|error duration_ms=<n> client=<client_id>`. Arguments are not logged. Spec 004 FR-017: API tools log `outcome=ok|refused|unavailable|error`.

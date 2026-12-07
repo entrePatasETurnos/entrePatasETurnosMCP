@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     port: Annotated[int, Field(ge=1, le=65535)] = 8000
     log_level: LogLevel = "INFO"
 
-    # entrePatasETurnos API (used by future tools)
+    # entrePatasETurnos API (called by Patu's tools, spec 004)
     api_base_url: AnyHttpUrl = AnyHttpUrl("http://eptu-api")
     api_timeout_seconds: Annotated[float, Field(gt=0, le=60)] = 10
 

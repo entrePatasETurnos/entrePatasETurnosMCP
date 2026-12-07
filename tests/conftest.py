@@ -145,3 +145,86 @@ def auth_settings(settings_factory: Callable[..., Settings], sa_files: dict[str,
         allowed_hosts=["localhost:*", "127.0.0.1:*"],
         **sa_files,
     )
+
+
+# --- spec 004: fake entrePatasETurnos API and tool-calling helpers --------------------------------
+
+OWNER_TOKEN = "eyJowner.payload.signature"  # stand-ins for the person's API access token (a JWT)
+ADMIN_TOKEN = "eyJadmin.payload.signature"
+API_BASE = "http://api.test"
+
+
+class FakeApi:
+    """A programmable stand-in for the entrePatasETurnos API.
+
+    Answers come from `queue` (first in, first out) when it has any, else `default`. An answer is an
+    `httpx.Response`, a `(status, json)` tuple, or an exception to raise. Every request is recorded.
+    """
+
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+        self.queue: list[Any] = []
+        self.default: Any = (200, {"ok": "default"})
+
+    def answer(self, *answers: Any) -> None:
+        self.queue.extend(answers)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        answer = self.queue.pop(0) if self.queue else self.default
+        if isinstance(answer, BaseException):
+            raise answer
+        if isinstance(answer, httpx.Response):
+            return answer
+        status, body = answer
+        if body is None:
+            return httpx.Response(status)
+        return httpx.Response(status, json=body)
+
+    @property
+    def last(self) -> httpx.Request:
+        assert self.requests, "the fake API received no request"
+        return self.requests[-1]
+
+    def client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(transport=httpx.MockTransport(self.handler), base_url=API_BASE)
+
+
+@pytest.fixture
+def fake_api() -> FakeApi:
+    return FakeApi()
+
+
+@pytest.fixture
+def api_client(settings_factory: Callable[..., Settings], fake_api: FakeApi) -> Any:
+    from entrepataseturnos_mcp.api_client import ApiClient
+
+    return ApiClient(settings_factory(), http_client=fake_api.client())
+
+
+@pytest.fixture
+def patu(settings_factory: Callable[..., Settings], api_client: Any) -> Any:
+    """The MCP server with every tool, wired to the fake API."""
+    from entrepataseturnos_mcp.app import build_mcp
+
+    return build_mcp(settings_factory(), api=api_client)
+
+
+async def call_tool(server: Any, name: str, arguments: dict[str, Any] | None = None, token: str | None = None) -> Any:
+    """Call one tool through the in-memory MCP client, with the person's token in `_meta` when given."""
+    from mcp.client.client import Client
+
+    from entrepataseturnos_mcp.api_client import CREDENTIAL_META_KEY
+
+    meta = {CREDENTIAL_META_KEY: token} if token is not None else None
+    async with Client(server) as client:
+        return await client.call_tool(name, arguments or {}, meta=meta)  # type: ignore[arg-type]
+
+
+def result_json(result: Any) -> Any:
+    """The JSON object in a tool result's last text block."""
+    import json
+
+    texts = [block.text for block in result.content if getattr(block, "type", None) == "text"]
+    assert texts, f"no text content in {result!r}"
+    return json.loads(texts[-1])
