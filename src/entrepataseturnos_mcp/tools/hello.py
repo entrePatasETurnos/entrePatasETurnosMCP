@@ -13,5 +13,5 @@ def greet(name: str) -> str:
 def register(mcp: MCPServer) -> None:
     @mcp.tool()
     def hello(name: Annotated[str, Field(min_length=1, max_length=100, description="Who to greet.")]) -> str:
-        """Greet someone. A first tool to check the server works."""
+        """Greet someone. Connectivity check only: proves the server answers."""
         return greet(name)

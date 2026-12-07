@@ -2,10 +2,12 @@
 
 An [MCP](https://modelcontextprotocol.io) server for the entrePatasETurnos pet services, built with the official
 MCP Python SDK (`mcp` 2.x). It speaks the **Streamable HTTP** transport at `/mcp`, runs in a hardened container,
-and accepts calls **only from the project's agent**.
+and accepts calls **only from the project's agent**. It presents itself as **Patu, entre Patas e Turnos**, the
+agent's assistant persona, and offers 43 tools that call the entrePatasETurnos API on behalf of the person the agent serves.
 
-Design and decisions: [`specs/001-mcp-http-docker-server/`](specs/001-mcp-http-docker-server/)
-(spec, plan, research, contracts).
+Design and decisions: [`specs/001-mcp-http-docker-server/`](specs/001-mcp-http-docker-server/) (server, security),
+[`specs/003-mcp-only-endpoint/`](specs/003-mcp-only-endpoint/) (addresses) and
+[`specs/004-api-tools/`](specs/004-api-tools/) (API tools, Patu).
 
 ## Project layout
 
@@ -16,7 +18,9 @@ Design and decisions: [`specs/001-mcp-http-docker-server/`](specs/001-mcp-http-d
 | `src/entrepataseturnos_mcp/settings.py` | `MCP_*` settings, checked when the server starts |
 | `src/entrepataseturnos_mcp/cli.py` | Entrypoint `entrepataseturnos-mcp`: exit codes, graceful stop |
 | `src/entrepataseturnos_mcp/log_config.py` | Logs to stdout; one line per refused request (never tokens) |
-| `src/entrepataseturnos_mcp/tools/` | The MCP tools (`hello` for now) and per-call logging |
+| `src/entrepataseturnos_mcp/agent_profile.py` | Patu's name, title, description and instructions |
+| `src/entrepataseturnos_mcp/api_client.py` | Calls the API with the person's token; maps answers to tool results |
+| `src/entrepataseturnos_mcp/tools/` | The MCP tools, one module per API area; `inventory.py` lists them all; per-call logging |
 | `tests/` | Contract, integration and unit tests (no network, no cluster needed) |
 | `scripts/container-smoke-test.sh` | Builds the image and checks it running hardened |
 | `pyproject.toml`, `uv.lock` | Dependencies, pinned and locked |
@@ -75,6 +79,48 @@ The image runs as UID **10001**, works on a **read-only** root filesystem, needs
 In the container auth is **on**: the server needs `MCP_ALLOWED_SERVICE_ACCOUNT` plus the service-account token
 and CA files that Kubernetes mounts, and exits with code **2** naming any missing or invalid setting.
 
+## Tools (Patu)
+
+43 tools, one per API business operation, plus `hello` (a connectivity check). The full catalogue, with inputs and
+markers, is [`contracts/mcp-tools.md`](specs/004-api-tools/contracts/mcp-tools.md).
+
+| Area | Tools |
+|---|---|
+| Platform, profile | `info_get`, `profile_me` |
+| Pets | `pets_list`, `pets_list_all`, `pets_register`, `pets_get`, `pets_update`, `pets_remove`, `pets_photo_add`, `pets_photo_get`, `pets_photo_remove`, `pets_search` |
+| Stays | `stays_create`, `stays_get`, `stays_update`, `stays_delete`, `stays_list_mine`, `stays_list_all`, `stays_availability`, `stays_free_dates`, `stays_check_in_times`, `stays_check_out_times`, `stays_cancel`, `stays_approve`, `stays_deny`, `stays_complete` |
+| Baths | `baths_create`, `baths_get`, `baths_update`, `baths_delete`, `baths_list_mine`, `baths_list_all`, `baths_availability`, `baths_approve`, `baths_deny`, `baths_complete` |
+| Events | `events_day` |
+| Accounts, roles | `accounts_list`, `accounts_get`, `accounts_edit`, `accounts_registration_get`, `roles_change`, `roles_change_get` |
+
+Sign-in and sessions, self-registration, email verification and push devices are deliberately **not** tools.
+
+**Whose permissions.** Every tool except `info_get` and `hello` acts as the person the agent serves. The agent
+sends that person's API access token in each call's `_meta`, never in the arguments, so the model never sees it.
+The server forwards it unchanged as `Authorization: Bearer` and keeps it nowhere
+([credential contract](specs/004-api-tools/contracts/api-credential.md)):
+
+```python
+await client.call_tool(
+    "stays_free_dates",
+    {"start": "2026-12-20", "end": "2027-01-10", "pets": 1, "nights": 2},
+    meta={"br.com.entrepataseturnos/api-token": person_access_token},
+)
+```
+
+Without a token, those tools answer `missing_credential` and the API is never called. The API decides what the
+person may do; an administrator-only tool called for a client answers `not_allowed`.
+
+**Results.** A success is the API's JSON (minus `_links`) as structured content. A failure is `isError: true` with
+`{"category", "status", "error", "message", ...}`; categories: `missing_credential`, `invalid_input`,
+`not_authenticated`, `not_allowed`, `not_found`, `conflict`, `unavailable`, `upstream_error`. Changes are never
+retried. Each call logs `tool=… outcome=ok|refused|unavailable|error duration_ms=… client=…`, without arguments or
+tokens.
+
+**Photos.** `pets_photo_get` returns the image itself. Uploads through `pets_photo_add` are limited by
+`MCP_MAX_REQUEST_BYTES` (default 1 MiB, so an image up to about 750 KB; up to 4 MiB allows about 3 MB), below the
+API's own 5 MiB.
+
 ## Security model
 
 The only consumer is the project's agent, running in the same Kubernetes namespace.
@@ -87,7 +133,7 @@ The only consumer is the project's agent, running in the same Kubernetes namespa
 3. A successful check is cached for 30 s (keyed by a hash of the token, never the token itself). Concurrent first
    requests share one check.
 4. Also enforced by the server: `Host`/`Origin` allow-lists (DNS-rebinding protection), a 1 MiB request limit,
-   at most 50 sessions, and only two paths. `/mcp` is the only application address; `/healthz` is the one
+   at most 50 sessions, and only two paths (the API tools add none). `/mcp` is the only application address; `/healthz` is the one
    exception, GET-only and unauthenticated, for health checks. Every other path (`/api/chat`, `/mcp/` and other
    trailing-slash variants included) answers `404`, and CI fails if a new route appears
    ([address contract](specs/003-mcp-only-endpoint/contracts/http-endpoints.md)). Refusals are logged without
@@ -191,5 +237,5 @@ update the secret.
 - [x] Packaged as a uv project; container image built and hardened
 - [x] Only the agent can call the server (Kubernetes TokenReview)
 - [x] CI: checks, tests, image, container check, publish, deployment handoff
-- [ ] Tools that call the entrePatasETurnos API (`entrepataseturnos/api`) with `httpx`
+- [x] Tools that call the entrePatasETurnos API on behalf of the person served (Patu, spec 004)
 - [ ] Cluster manifests in deployEntrePatasETurnos (D-001 to D-006)

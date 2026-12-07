@@ -15,14 +15,13 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 
-from entrepataseturnos_mcp import __version__
+from entrepataseturnos_mcp import __version__, agent_profile
+from entrepataseturnos_mcp.api_client import ApiClient
 from entrepataseturnos_mcp.auth import K8sTokenReviewVerifier
 from entrepataseturnos_mcp.log_config import RefusalLoggingMiddleware
 from entrepataseturnos_mcp.settings import Settings
 from entrepataseturnos_mcp.tools import register_tools, tool_call_logging
 
-SERVER_NAME = "entrepataseturnos"
-SERVER_INSTRUCTIONS = "Tools for the entrePatasETurnos pet services."
 MCP_PATH = "/mcp"
 HEALTHZ_PATH = "/healthz"
 # The complete set of HTTP paths this server answers on (spec 003). Not configurable.
@@ -34,7 +33,7 @@ async def healthz(_request: Request) -> Response:
     return PlainTextResponse("ok")
 
 
-def build_mcp(settings: Settings, verifier: TokenVerifier | None = None) -> MCPServer:
+def build_mcp(settings: Settings, verifier: TokenVerifier | None = None, api: ApiClient | None = None) -> MCPServer:
     auth: AuthSettings | None = None
     if settings.auth_enabled:
         # Resource-server mode with our own verifier. resource_server_url=None: no OAuth metadata
@@ -45,21 +44,24 @@ def build_mcp(settings: Settings, verifier: TokenVerifier | None = None) -> MCPS
         verifier = None
 
     mcp = MCPServer(
-        name=SERVER_NAME,
-        instructions=SERVER_INSTRUCTIONS,
+        name=agent_profile.NAME,
+        title=agent_profile.TITLE,
+        description=agent_profile.DESCRIPTION,
+        instructions=agent_profile.INSTRUCTIONS,
         version=__version__,
         log_level=settings.log_level,
         middleware=[tool_call_logging],
         token_verifier=verifier,
         auth=auth,
     )
-    register_tools(mcp)
+    register_tools(mcp, api if api is not None else ApiClient(settings))
     mcp.custom_route(HEALTHZ_PATH, methods=["GET"])(healthz)
     return mcp
 
 
-def build_app(settings: Settings, verifier: TokenVerifier | None = None) -> Starlette:
-    mcp = build_mcp(settings, verifier)
+def build_app(settings: Settings, verifier: TokenVerifier | None = None, api: ApiClient | None = None) -> Starlette:
+    api = api if api is not None else ApiClient(settings)
+    mcp = build_mcp(settings, verifier, api)
     app = mcp.streamable_http_app(
         streamable_http_path=MCP_PATH,
         max_request_body_size=settings.max_request_bytes,
@@ -92,6 +94,7 @@ def build_app(settings: Settings, verifier: TokenVerifier | None = None) -> Star
                 aclose = getattr(used_verifier, "aclose", None)
                 if aclose is not None:
                     await aclose()
+                await api.aclose()
 
     app.router.lifespan_context = lifespan
     return app
