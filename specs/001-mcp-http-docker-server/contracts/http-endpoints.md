@@ -1,6 +1,6 @@
 # Contract: HTTP Endpoints
 
-One port (`MCP_PORT`, default `8000`), plain HTTP (TLS is out of scope, see spec Assumptions). Exactly two paths (FR-018). Any other path answers `404`.
+One port (`MCP_PORT`, default `8000`), plain HTTP (TLS is out of scope, see spec Assumptions). Exactly two paths (FR-018). Any other path answers `404`. The address set and the answers for every other path are owned by [spec 003](../../003-mcp-only-endpoint/contracts/http-endpoints.md).
 
 ---
 
@@ -54,10 +54,12 @@ A session belongs to the identity that created it. A request carrying `Mcp-Sessi
 | Depends on | nothing external: not the entrePatasETurnos API, not the Kubernetes API (FR-012) |
 | Latency | < 1 s (SC-005) |
 
-Any other method → `405`.
+Any method other than `GET` (including `HEAD`) → `405` (spec 003 FR-004).
 
 ---
 
 ## Anything else
 
 `404`. That includes `/`, `/docs`, `/.well-known/*`: no OAuth metadata is published (research R4).
+
+Trailing-slash variants (`/mcp/`, `/healthz/`) also answer `404`, with no redirect. See spec 003.
