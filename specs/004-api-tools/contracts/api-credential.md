@@ -34,7 +34,7 @@ The agent's responsibilities:
 
 1. Read the value from the request `_meta`. If it is absent, not a string, empty, longer than 8192 characters, or holds whitespace or control characters:
    - tools that need a credential fail with `missing_credential`, and the API is not called;
-   - `info_get` and `hello` go ahead without it.
+   - `info_get`, `services_list` and `hello` go ahead without it.
 2. Forward the value as `Authorization: Bearer <value>` on exactly one API request.
 3. Keep it nowhere: not in logs, not in a cache, not in the session, not in error messages. Error results never echo it.
 

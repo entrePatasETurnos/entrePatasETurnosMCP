@@ -7,7 +7,13 @@
 #   docker run --env-file .env -e MCP_API_BASE_URL=http://host.docker.internal:8080 ...
 #
 # Expects a uv project at the build context root: pyproject.toml, uv.lock, src/<package>/.
-# Build:  docker build -t entrepataseturnos/mcp:dev .
+# Two targets:
+#   runtime (default, last stage): the cluster image. Auth on; CI builds, checks and publishes this one.
+#     docker build -t entrepataseturnos/mcp:dev .
+#   local: the same image with auth off, for a client on this machine (Claude Code) at localhost.
+#     docker build --target local -t entrepataseturnos/mcp:local .
+#     docker run --rm -p 127.0.0.1:8000:8000 -e MCP_API_TOKEN=... entrepataseturnos/mcp:local
+#   or simply: docker compose up --build
 
 ARG PYTHON_VERSION=3.13
 
@@ -38,7 +44,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ---------------------------------------------------------------------------
 # Runtime stage: only the virtualenv, no uv, no build tools.
 # ---------------------------------------------------------------------------
-FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
+FROM python:${PYTHON_VERSION}-slim-bookworm AS base
 
 # Same UID/GID the cluster's pod securityContexts use (runAsUser: 10001).
 RUN groupadd --system --gid 10001 app \
@@ -70,3 +76,21 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 STOPSIGNAL SIGTERM
 
 CMD ["entrepataseturnos-mcp"]
+
+# ---------------------------------------------------------------------------
+# Local target: auth off, for a client on the developer's machine. Inside a container the server must
+# listen on 0.0.0.0 to be reached through a published port; MCP_LOCAL_CONTAINER allows that with auth
+# off. Publish on the host's loopback only (-p 127.0.0.1:8000:8000). Never deploy this target.
+# Host/Origin checks stay on: only Host localhost:* and 127.0.0.1:* are answered.
+# ---------------------------------------------------------------------------
+FROM base AS local
+
+ENV MCP_AUTH_DISABLED=true \
+    MCP_LOCAL_CONTAINER=true \
+    MCP_API_BASE_URL=http://host.docker.internal:8080
+
+# ---------------------------------------------------------------------------
+# Cluster target (the default: keep it last). Auth on; needs MCP_ALLOWED_SERVICE_ACCOUNT and the
+# service-account files Kubernetes mounts.
+# ---------------------------------------------------------------------------
+FROM base AS runtime

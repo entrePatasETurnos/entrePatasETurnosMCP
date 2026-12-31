@@ -70,7 +70,13 @@ def main() -> None:
             settings.allowed_service_account,
         )
     else:
-        logger.info("starting host=%s port=%d auth=off", settings.host, settings.port)
+        logger.info(
+            "starting host=%s port=%d auth=off local_container=%s api_token=%s",
+            settings.host,
+            settings.port,
+            settings.local_container,
+            "set" if settings.api_token is not None else "unset",
+        )
         logger.warning("auth disabled: local development only")
 
     app = build_app(settings)

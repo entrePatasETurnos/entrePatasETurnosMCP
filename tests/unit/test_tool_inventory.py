@@ -18,6 +18,7 @@ CONTRACT = Path(__file__).resolve().parents[2] / "specs" / "004-api-tools" / "co
 EXPECTED_PER_AREA = {
     "platform": 1,
     "profile": 1,
+    "services": 1,
     "pets": 10,
     "stays": 14,
     "baths": 10,
@@ -29,8 +30,8 @@ WHO_SUFFIXES = ("(owner or administrator)", "(administrator only)", "(anyone)")
 FORBIDDEN_INPUTS = {"token", "password", "refresh_token", "id_token", "authorization", "api_token", "credential"}
 
 
-def test_inventory_has_43_operations_per_area() -> None:
-    assert len(INVENTORY) == 43
+def test_inventory_has_44_operations_per_area() -> None:
+    assert len(INVENTORY) == 44
     assert Counter(spec.area for spec in INVENTORY) == EXPECTED_PER_AREA
 
 
@@ -58,7 +59,7 @@ def test_markers_are_consistent() -> None:
         assert not (spec.read_only and spec.destructive), spec.name
         if spec.read_only:
             assert spec.idempotent, spec.name
-    assert [spec.name for spec in INVENTORY if not spec.needs_credential] == ["info_get"]
+    assert [spec.name for spec in INVENTORY if not spec.needs_credential] == ["info_get", "services_list"]
 
 
 def test_inventory_matches_the_contract_table() -> None:
