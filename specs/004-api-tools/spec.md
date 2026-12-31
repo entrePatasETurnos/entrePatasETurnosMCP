@@ -132,7 +132,7 @@ When the agent connects, it reads the server's name (Patu), its description and 
 
 **Scope**
 
-- **FR-010**: The set of API operations in scope MUST be fixed and documented: exactly the 43 business operations marked "in scope" in the Capability Inventory. The 11 operations for sign-in and sessions, self-registration and email verification, and push-notification devices MUST NOT become tools, and no tool may accept or return a refresh token, a password, a Google sign-in assertion or a push-device id.
+- **FR-010**: The set of API operations in scope MUST be fixed and documented: exactly the 44 business operations marked "in scope" in the Capability Inventory. The 11 operations for sign-in and sessions, self-registration and email verification, and push-notification devices MUST NOT become tools, and no tool may accept or return a refresh token, a password, a Google sign-in assertion or a push-device id.
 - **FR-011**: The demo tool `hello` MAY stay as a connectivity check. It MUST be described as one.
 
 **Agent identity and tool descriptions**
@@ -162,6 +162,7 @@ These are all the API operations found, grouped by area. **Who** means the API's
 |------|------------|-----|--------|-------|
 | Platform | Service info and version | Anyone | read | 1 |
 | Profile | My profile and upcoming schedule | Owner/Admin | read | 1 |
+| Services | Services on offer with prices (added 2026-12-31) | Anyone | read | 1 |
 | Pets | List my pets (paged) / all my pets | Owner/Admin | read | 2 |
 | Pets | Register, read, update, remove a pet | Owner/Admin | write / destructive (remove) | 4 |
 | Pets | Add, read, remove a pet photo | Owner/Admin | write / read / destructive | 3 |
@@ -185,7 +186,7 @@ These are all the API operations found, grouped by area. **Who** means the API's
 | Registration | Register with password, verify email, resend verification | Anyone | write | out |
 | Sessions | Sign in with Google, read, refresh, end one session / end all | Anyone / Owner | write / destructive | out |
 | Push devices | Register, read, remove this device for notifications | Owner/Admin | write / destructive | out |
-| **Total** | 43 in scope + `hello`; 11 out of scope | | | **43** |
+| **Total** | 44 in scope + `hello`; 11 out of scope | | | **44** |
 
 ### Key Entities
 

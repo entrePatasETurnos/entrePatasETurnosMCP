@@ -14,7 +14,7 @@ Expected: all pass. In particular:
 
 | Test | Proves |
 |---|---|
-| `tests/unit/test_tool_inventory.py` | 43 API tools plus `hello`, matching [contracts/mcp-tools.md](contracts/mcp-tools.md). No excluded route. Markers and descriptions are present (FR-010, FR-013, FR-014, FR-018, SC-001, SC-005). |
+| `tests/unit/test_tool_inventory.py` | 44 API tools plus `hello`, matching [contracts/mcp-tools.md](contracts/mcp-tools.md). No excluded route. Markers and descriptions are present (FR-010, FR-013, FR-014, FR-018, SC-001, SC-005). |
 | `tests/unit/test_api_client.py` | The credential is forwarded as `Bearer`. A missing credential means no API call. Every API status maps to its category, with no retry (FR-003, FR-004, FR-006, FR-007). |
 | `tests/contract/test_tools_requests.py` | Each tool sends the right method, path, query and body to a mocked API (FR-001). |
 | `tests/contract/test_mcp_protocol.py` | `initialize` returns Patu's name, title, description and instructions (FR-012). |
@@ -31,7 +31,7 @@ npx @modelcontextprotocol/inspector   # connect to http://127.0.0.1:8000/mcp (St
 
 Expected:
 - the server shows as "Patu, entre Patas e Turnos", with the pt-BR description and instructions;
-- **Tools** lists 44 tools, each with a description and read-only or destructive hints;
+- **Tools** lists 45 tools, each with a description and read-only or destructive hints;
 - `info_get` without the API running fails with `category: unavailable` within about 10 s (SC-006);
 - `pets_list` without `_meta` fails with `category: missing_credential`.
 

@@ -26,6 +26,7 @@ UUID = "6f1c2a52-0d4e-4a5b-9f0e-2f1a3b4c5d6e"
 OWNER_CASES: list[tuple[str, dict[str, Any], str, str, dict[str, str], Any]] = [
     ("info_get", {}, "GET", "/v1/info", {}, NO_BODY),
     ("profile_me", {}, "GET", "/v1/users/me", {}, NO_BODY),
+    ("services_list", {}, "GET", "/v1/services", {}, NO_BODY),
     ("pets_list", {}, "GET", "/v1/pets", {"page": "0", "size": "20"}, NO_BODY),
     ("pets_list", {"page": 2, "size": 100}, "GET", "/v1/pets", {"page": "2", "size": "100"}, NO_BODY),
     ("pets_list_all", {}, "GET", "/v1/pets/all", {}, NO_BODY),
@@ -233,10 +234,11 @@ def test_every_api_tool_has_a_request_case() -> None:
     assert covered == {spec.name for spec in INVENTORY}
 
 
-async def test_info_get_works_without_a_credential(patu: Any, fake_api: FakeApi) -> None:
-    result = await call_tool(patu, "info_get", {})
+@pytest.mark.parametrize(("tool", "path"), [("info_get", "/v1/info"), ("services_list", "/v1/services")])
+async def test_public_tools_work_without_a_credential(patu: Any, fake_api: FakeApi, tool: str, path: str) -> None:
+    result = await call_tool(patu, tool, {})
     assert result.is_error is False
-    assert fake_api.last.url.path == "/v1/info"
+    assert fake_api.last.url.path == path
     assert "Authorization" not in fake_api.last.headers
 
 

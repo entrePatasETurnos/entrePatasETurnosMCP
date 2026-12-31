@@ -1,0 +1,20 @@
+# Local run for a client on this machine (Claude Code at http://localhost:8000/mcp). Not for the cluster.
+#   MCP_API_TOKEN=<your API access token> docker compose up --build
+# The API is expected on the host at :8080; override with MCP_API_BASE_URL.
+services:
+  mcp:
+    build:
+      context: .
+      target: local
+    image: entrepataseturnos/mcp:local
+    ports:
+      - "127.0.0.1:8000:8000" # host loopback only: auth is off in this image
+    environment:
+      MCP_API_BASE_URL: ${MCP_API_BASE_URL:-http://host.docker.internal:8080}
+      MCP_API_TOKEN: ${MCP_API_TOKEN:-}
+      MCP_LOG_LEVEL: ${MCP_LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Linux; Docker Desktop has it already
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

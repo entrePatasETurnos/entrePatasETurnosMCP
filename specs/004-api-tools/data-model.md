@@ -11,13 +11,13 @@ This server stores nothing. The "entities" below exist in memory, either while t
 | `name` | str | Unique, snake_case, `<area>_<action>` (FR-013) |
 | `method` | `GET`\|`POST`\|`PUT`\|`PATCH`\|`DELETE` | The API operation's HTTP method |
 | `path` | str | API path template, e.g. `/v1/pets/{pet_id}`. Starts with `/v1/`. |
-| `area` | `platform`\|`profile`\|`pets`\|`stays`\|`baths`\|`events`\|`accounts`\|`roles` | Matches the spec's Capability Inventory |
+| `area` | `platform`\|`profile`\|`services`\|`pets`\|`stays`\|`baths`\|`events`\|`accounts`\|`roles` | Matches the spec's Capability Inventory |
 | `who` | `anyone`\|`own`\|`admin` | Documentation only. The API enforces it (FR-002). |
-| `needs_credential` | bool | False only for `info_get` (and `hello`, which is not in the inventory) |
+| `needs_credential` | bool | False only for `info_get` and `services_list` (and `hello`, which is not in the inventory) |
 | `read_only` / `destructive` / `idempotent` | bool | Per [contracts/mcp-tools.md](contracts/mcp-tools.md) (FR-014) |
 
 **Invariants**, checked by the inventory test (FR-018, SC-001, SC-005):
-- There are exactly 43 rows, the per-area counts match the spec, and no `(method, path)` pair repeats.
+- There are exactly 44 rows, the per-area counts match the spec, and no `(method, path)` pair repeats.
 - The registered tools equal the inventory names plus `hello`, with nothing missing and nothing extra.
 - No `path` starts with an excluded prefix (`/v1/auth/`, `/v1/users/verify-email`, `/v1/users/resend-verification`, `/v1/users/me/push-devices`), and no `POST /v1/users` row exists (FR-010).
 - `read_only` and `destructive` are never both true.

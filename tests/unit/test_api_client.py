@@ -279,3 +279,15 @@ async def test_slow_api_fails_within_the_time_limit(settings_factory: Any) -> No
 def test_strip_links_leaves_other_values() -> None:
     assert strip_links({"a": [{"_links": 1, "b": 2}], "_links": {}}) == {"a": [{"b": 2}]}
     assert strip_links([1, "x", None]) == [1, "x", None]
+
+
+async def test_configured_token_is_used_when_the_call_brings_none(settings_factory: Any, fake_api: FakeApi) -> None:
+    client = ApiClient(settings_factory(api_token="local-tok"), http_client=fake_api.client())
+    await client.call(ctx(None), "GET", "/v1/pets")
+    assert fake_api.last.headers["Authorization"] == "Bearer local-tok"
+
+
+async def test_token_from_the_call_wins_over_the_configured_one(settings_factory: Any, fake_api: FakeApi) -> None:
+    client = ApiClient(settings_factory(api_token="local-tok"), http_client=fake_api.client())
+    await client.call(ctx(), "GET", "/v1/pets")
+    assert fake_api.last.headers["Authorization"] == f"Bearer {OWNER_TOKEN}"

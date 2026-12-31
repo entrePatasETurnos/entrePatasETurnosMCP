@@ -1,4 +1,4 @@
-"""The 43 API operations Patu exposes, one tool each (spec 004 FR-001/FR-010/FR-018, contracts/mcp-tools.md).
+"""The 44 API operations Patu exposes, one tool each (spec 004 FR-001/FR-010/FR-018, contracts/mcp-tools.md).
 
 Adding, removing or renaming a tool means changing this table on purpose; the inventory test compares it
 with the registered tools. Markers here are the ones the tools publish (FR-014).
@@ -7,7 +7,7 @@ with the registered tools. Markers here are the ones the tools publish (FR-014).
 from dataclasses import dataclass
 from typing import Literal
 
-Area = Literal["platform", "profile", "pets", "stays", "baths", "events", "accounts", "roles"]
+Area = Literal["platform", "profile", "services", "pets", "stays", "baths", "events", "accounts", "roles"]
 Who = Literal["anyone", "own", "admin"]
 Method = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 
@@ -38,6 +38,17 @@ INVENTORY: tuple[ToolSpec, ...] = (
         "info_get", "GET", "/v1/info", "platform", "anyone", read_only=True, idempotent=True, needs_credential=False
     ),
     _ro("profile_me", "/v1/users/me", "profile", "own"),
+    # services
+    ToolSpec(
+        "services_list",
+        "GET",
+        "/v1/services",
+        "services",
+        "anyone",
+        read_only=True,
+        idempotent=True,
+        needs_credential=False,
+    ),
     # pets
     _ro("pets_list", "/v1/pets", "pets", "own"),
     _ro("pets_list_all", "/v1/pets/all", "pets", "own"),

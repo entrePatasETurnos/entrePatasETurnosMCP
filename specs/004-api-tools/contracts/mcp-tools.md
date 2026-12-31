@@ -4,7 +4,7 @@
 
 ## Common rules
 
-- **Credential**: every tool except `info_get` and `hello` needs `_meta["br.com.entrepataseturnos/api-token"]`. See [api-credential.md](api-credential.md).
+- **Credential**: every tool except `info_get`, `services_list` and `hello` needs `_meta["br.com.entrepataseturnos/api-token"]`. See [api-credential.md](api-credential.md).
 - **Success result**: the API's JSON body, with `_links` removed, as `structuredContent` and as JSON text. An API `204` becomes `{"ok": true}`.
 - **Error result**: `isError: true`. The same JSON object `{"category","status","error","message","fields"?}` is both the text and `structuredContent`. The categories are in [research.md R4](../research.md).
 - **Paths**: shown relative to `MCP_API_BASE_URL`.
@@ -27,6 +27,14 @@
 
 - `info_get`: "Show the booking service's version and build time. Use it to check the service is up."
 - `profile_me`: "Show the signed-in person's profile: name, featured pet photo and upcoming stays and baths."
+
+## Services
+
+| Tool | API | Who | Markers | Inputs |
+|---|---|---|---|---|
+| `services_list` | GET `/v1/services` | Anyone | RO I | none. Works without a credential, and forwards one if present. |
+
+- `services_list`: "List the services on offer (daycare, grooming, hotel) with their prices, by dog size and coat where it matters. A null size or coat means any. Amounts are in centavos: 5500 is R$ 55,00."
 
 ## Pets
 
@@ -108,4 +116,4 @@ These API operations have no tool, and no tool takes or returns their secrets:
 - `/v1/users/resend-verification`
 - `/v1/users/me/push-devices/**`
 
-**Count**: 43 API tools + `hello` = 44 registered tools.
+**Count**: 44 API tools + `hello` = 45 registered tools.

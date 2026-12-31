@@ -9,11 +9,11 @@ from mcp.server.context import ServerRequestContext
 from mcp.server.mcpserver import MCPServer
 
 from entrepataseturnos_mcp.api_client import ApiClient, Outcome, outcome_holder
-from entrepataseturnos_mcp.tools import accounts, baths, events, hello, pets, platform, stays
+from entrepataseturnos_mcp.tools import accounts, baths, events, hello, pets, platform, services, stays
 
 tool_logger = logging.getLogger("entrepataseturnos_mcp.tools")
 
-AREA_MODULES = (platform, pets, stays, baths, events, accounts)
+AREA_MODULES = (platform, services, pets, stays, baths, events, accounts)
 
 
 def register_tools(mcp: MCPServer, api: ApiClient | None = None) -> None:

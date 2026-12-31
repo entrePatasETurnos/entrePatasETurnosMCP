@@ -140,6 +140,8 @@ class ApiClient:
         self._base_url = str(settings.api_base_url).rstrip("/")
         self._timeout = settings.api_timeout_seconds
         self._client = http_client
+        # Local development only (settings allow it only with auth off): used when a call brings no token.
+        self._default_token = settings.api_token.get_secret_value() if settings.api_token is not None else None
 
     def _http(self) -> httpx.AsyncClient:
         if self._client is None:
@@ -173,7 +175,7 @@ class ApiClient:
         needs_credential: bool = True,
     ) -> dict[str, Any] | types.CallToolResult:
         """The API's JSON object on success (`{"ok": true}` for an empty answer), else an error result."""
-        token = credential_from(ctx)
+        token = credential_from(ctx) or self._default_token
         if token is None and needs_credential:
             return failure("missing_credential")
 

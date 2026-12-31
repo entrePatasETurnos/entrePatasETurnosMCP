@@ -3,7 +3,7 @@
 An [MCP](https://modelcontextprotocol.io) server for the entrePatasETurnos pet services, built with the official
 MCP Python SDK (`mcp` 2.x). It speaks the **Streamable HTTP** transport at `/mcp`, runs in a hardened container,
 and accepts calls **only from the project's agent**. It presents itself as **Patu, entre Patas e Turnos**, the
-agent's assistant persona, and offers 43 tools that call the entrePatasETurnos API on behalf of the person the agent serves.
+agent's assistant persona, and offers 44 tools that call the entrePatasETurnos API on behalf of the person the agent serves.
 
 Design and decisions: [`specs/001-mcp-http-docker-server/`](specs/001-mcp-http-docker-server/) (server, security),
 [`specs/003-mcp-only-endpoint/`](specs/003-mcp-only-endpoint/) (addresses) and
@@ -79,14 +79,40 @@ The image runs as UID **10001**, works on a **read-only** root filesystem, needs
 In the container auth is **on**: the server needs `MCP_ALLOWED_SERVICE_ACCOUNT` plus the service-account token
 and CA files that Kubernetes mounts, and exits with code **2** naming any missing or invalid setting.
 
+### Local container (Claude Code on this machine)
+
+The Dockerfile has a second target, `local`: the same image with auth **off**, for a client on your own machine.
+The default target stays the cluster image, which is the one CI checks and publishes.
+
+```sh
+MCP_API_TOKEN=<your API access token> docker compose up --build
+claude mcp add --transport http entrepataseturnos http://localhost:8000/mcp
+```
+
+Or without compose:
+
+```sh
+docker build --target local -t entrepataseturnos/mcp:local .
+docker run --rm -p 127.0.0.1:8000:8000 -e MCP_API_TOKEN=<token> entrepataseturnos/mcp:local
+```
+
+- The port is published on the host's **loopback only** (`127.0.0.1:8000`). Auth is off, so never publish it
+  on all interfaces, and never deploy this target.
+- The API is expected on the host at `http://host.docker.internal:8080`. Override it with `MCP_API_BASE_URL`.
+- A local client does not send the person's token in `_meta`, so `MCP_API_TOKEN` stands in for it: the tools then
+  act as that person. A token sent in `_meta` still wins. Without either, the tools answer
+  `missing_credential`. When the token expires, restart with a fresh one.
+- `Host`/`Origin` checks stay on: only `localhost:*` and `127.0.0.1:*` are answered.
+
 ## Tools (Patu)
 
-43 tools, one per API business operation, plus `hello` (a connectivity check). The full catalogue, with inputs and
+44 tools, one per API business operation, plus `hello` (a connectivity check). The full catalogue, with inputs and
 markers, is [`contracts/mcp-tools.md`](specs/004-api-tools/contracts/mcp-tools.md).
 
 | Area | Tools |
 |---|---|
 | Platform, profile | `info_get`, `profile_me` |
+| Services | `services_list` (prices) |
 | Pets | `pets_list`, `pets_list_all`, `pets_register`, `pets_get`, `pets_update`, `pets_remove`, `pets_photo_add`, `pets_photo_get`, `pets_photo_remove`, `pets_search` |
 | Stays | `stays_create`, `stays_get`, `stays_update`, `stays_delete`, `stays_list_mine`, `stays_list_all`, `stays_availability`, `stays_free_dates`, `stays_check_in_times`, `stays_check_out_times`, `stays_cancel`, `stays_approve`, `stays_deny`, `stays_complete` |
 | Baths | `baths_create`, `baths_get`, `baths_update`, `baths_delete`, `baths_list_mine`, `baths_list_all`, `baths_availability`, `baths_approve`, `baths_deny`, `baths_complete` |
@@ -95,7 +121,7 @@ markers, is [`contracts/mcp-tools.md`](specs/004-api-tools/contracts/mcp-tools.m
 
 Sign-in and sessions, self-registration, email verification and push devices are deliberately **not** tools.
 
-**Whose permissions.** Every tool except `info_get` and `hello` acts as the person the agent serves. The agent
+**Whose permissions.** Every tool except `info_get`, `services_list` and `hello` acts as the person the agent serves. The agent
 sends that person's API access token in each call's `_meta`, never in the arguments, so the model never sees it.
 The server forwards it unchanged as `Authorization: Bearer` and keeps it nowhere
 ([credential contract](specs/004-api-tools/contracts/api-credential.md)):
@@ -165,7 +191,9 @@ All of them are `MCP_*` environment variables. Locally they can also go in `.env
 | `MCP_LOG_LEVEL` | `INFO` | `DEBUG` … `CRITICAL` |
 | `MCP_API_BASE_URL` | `http://eptu-api` | The entrePatasETurnos API (used by future tools) |
 | `MCP_API_TIMEOUT_SECONDS` | `10` | Timeout for API calls |
-| `MCP_AUTH_DISABLED` | `false` | Local development only, loopback hosts only |
+| `MCP_AUTH_DISABLED` | `false` | Local development only, loopback hosts only (unless `MCP_LOCAL_CONTAINER`) |
+| `MCP_LOCAL_CONTAINER` | `false` | Set by the `local` image target: lets auth be off on `0.0.0.0` inside the container. Never in the cluster |
+| `MCP_API_TOKEN` | (unset) | Auth off only: the person's API token, used when a call brings none in `_meta`. Never logged |
 | `MCP_ALLOWED_SERVICE_ACCOUNT` | (required when auth is on) | e.g. `system:serviceaccount:eptu:eptu-agent` |
 | `MCP_TOKEN_AUDIENCE` | `entrepataseturnos-mcp` | Audience the agent's token must carry |
 | `MCP_ALLOWED_HOSTS` | `["localhost:*","127.0.0.1:*"]` | Allowed `Host` headers (JSON list) |

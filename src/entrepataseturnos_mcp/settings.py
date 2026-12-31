@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import AnyHttpUrl, Field, field_validator, model_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -37,9 +37,16 @@ class Settings(BaseSettings):
     # entrePatasETurnos API (called by Patu's tools, spec 004)
     api_base_url: AnyHttpUrl = AnyHttpUrl("http://eptu-api")
     api_timeout_seconds: Annotated[float, Field(gt=0, le=60)] = 10
+    # Auth off only: the person's API access token, used when a tools/call brings none in `_meta`
+    # (local clients such as Claude Code do not send one). A secret: never logged, never printed.
+    api_token: SecretStr | None = None
 
     # Access control
     auth_disabled: bool = False
+    # The `local` image target: inside a container the server must listen on 0.0.0.0 to be reachable
+    # through a published port, so this lets auth be off on a non-loopback MCP_HOST. Publish the port on
+    # the host's loopback only (-p 127.0.0.1:8000:8000). Never set it in the cluster.
+    local_container: bool = False
     token_audience: str = "entrepataseturnos-mcp"  # noqa: S105 - an audience name, not a secret
     allowed_service_account: str | None = None
     k8s_api_url: AnyHttpUrl = AnyHttpUrl("https://kubernetes.default.svc")
@@ -61,6 +68,11 @@ class Settings(BaseSettings):
                 raise ValueError("each origin must look like scheme://host[:port]")
         return value
 
+    @field_validator("api_token", mode="before")
+    @classmethod
+    def _empty_token_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
     @field_validator("k8s_api_url")
     @classmethod
     def _k8s_api_is_https(cls, value: AnyHttpUrl) -> AnyHttpUrl:
@@ -72,10 +84,16 @@ class Settings(BaseSettings):
     # that prefix to name the setting at fault (FR-011).
     @model_validator(mode="after")
     def _auth_rules(self) -> Self:
+        if self.api_token is not None:
+            if not self.auth_disabled:
+                raise ValueError("api_token: allowed only with MCP_AUTH_DISABLED=true (local development)")
+            if not _is_header_safe(self.api_token.get_secret_value()):
+                raise ValueError("api_token: must be 1 to 8192 characters, with no spaces or control characters")
         if self.auth_disabled:
-            if self.host not in LOOPBACK_HOSTS:
+            if self.host not in LOOPBACK_HOSTS and not self.local_container:
                 raise ValueError(
                     "auth_disabled: allowed only when MCP_HOST is a loopback address (127.0.0.1, localhost or ::1)"
+                    " or with MCP_LOCAL_CONTAINER=true"
                 )
             return self
 
@@ -94,3 +112,10 @@ class Settings(BaseSettings):
     @property
     def auth_enabled(self) -> bool:
         return not self.auth_disabled
+
+
+def _is_header_safe(value: str) -> bool:
+    """Same rule as a per-call credential: fits in an Authorization header as is."""
+    if not value or len(value) > 8192:
+        return False
+    return not any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value)
