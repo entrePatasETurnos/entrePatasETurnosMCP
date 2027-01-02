@@ -3,7 +3,7 @@
 An [MCP](https://modelcontextprotocol.io) server for the entrePatasETurnos pet services, built with the official
 MCP Python SDK (`mcp` 2.x). It speaks the **Streamable HTTP** transport at `/mcp`, runs in a hardened container,
 and accepts calls **only from the project's agent**. It presents itself as **Patu, entre Patas e Turnos**, the
-agent's assistant persona, and offers 44 tools that call the entrePatasETurnos API on behalf of the person the agent serves.
+agent's assistant persona, and offers 48 tools that call the entrePatasETurnos API on behalf of the person the agent serves.
 
 Design and decisions: [`specs/001-mcp-http-docker-server/`](specs/001-mcp-http-docker-server/) (server, security),
 [`specs/003-mcp-only-endpoint/`](specs/003-mcp-only-endpoint/) (addresses) and
@@ -106,7 +106,7 @@ docker run --rm -p 127.0.0.1:8000:8000 -e MCP_API_TOKEN=<token> entrepataseturno
 
 ## Tools (Patu)
 
-44 tools, one per API business operation, plus `hello` (a connectivity check). The full catalogue, with inputs and
+48 tools, one per API business operation, plus `hello` (a connectivity check). The full catalogue, with inputs and
 markers, is [`contracts/mcp-tools.md`](specs/004-api-tools/contracts/mcp-tools.md).
 
 | Area | Tools |
@@ -117,6 +117,7 @@ markers, is [`contracts/mcp-tools.md`](specs/004-api-tools/contracts/mcp-tools.m
 | Stays | `stays_create`, `stays_get`, `stays_update`, `stays_delete`, `stays_list_mine`, `stays_list_all`, `stays_availability`, `stays_free_dates`, `stays_check_in_times`, `stays_check_out_times`, `stays_cancel`, `stays_approve`, `stays_deny`, `stays_complete` |
 | Baths | `baths_create`, `baths_get`, `baths_update`, `baths_delete`, `baths_list_mine`, `baths_list_all`, `baths_availability`, `baths_approve`, `baths_deny`, `baths_complete` |
 | Events | `events_day` |
+| Memories | `memories_list_mine`, `memory_save`, `memory_update`, `memory_delete` |
 | Accounts, roles | `accounts_list`, `accounts_get`, `accounts_edit`, `accounts_registration_get`, `roles_change`, `roles_change_get` |
 
 Sign-in and sessions, self-registration, email verification and push devices are deliberately **not** tools.

@@ -19,6 +19,7 @@ CI = "2026-12-20T10:00:00-03:00"
 CO = "2026-12-22T10:00:00-03:00"
 STAYS = "/v1/accommodation-bookings"
 BATHS = "/v1/bath-appointments"
+MEMORIES = "/v1/memories"
 PET = {"name": "Rex", "gender": "MALE", "species": "DOG", "age": 3}
 UUID = "6f1c2a52-0d4e-4a5b-9f0e-2f1a3b4c5d6e"
 
@@ -121,6 +122,25 @@ OWNER_CASES: list[tuple[str, dict[str, Any], str, str, dict[str, str], Any]] = [
         NO_BODY,
     ),
     ("baths_availability", {"date": "2026-12-20"}, "GET", f"{BATHS}/availability", {"date": "2026-12-20"}, NO_BODY),
+    ("memories_list_mine", {}, "GET", MEMORIES, {}, NO_BODY),
+    (
+        "memory_save",
+        {"content": "Tem medo de secador", "category": "care", "pet_id": 5},
+        "POST",
+        MEMORIES,
+        {},
+        {"content": "Tem medo de secador", "category": "care", "petId": 5},
+    ),
+    (
+        "memory_save",
+        {"content": "Prefere sábado", "category": "preference"},
+        "POST",
+        MEMORIES,
+        {},
+        {"content": "Prefere sábado", "category": "preference"},
+    ),
+    ("memory_update", {"id": 3, "content": "Só domingo"}, "PUT", f"{MEMORIES}/3", {}, {"content": "Só domingo"}),
+    ("memory_delete", {"id": 3}, "DELETE", f"{MEMORIES}/3", {}, NO_BODY),
 ]
 
 ADMIN_CASES: list[tuple[str, dict[str, Any], str, str, dict[str, str], Any]] = [

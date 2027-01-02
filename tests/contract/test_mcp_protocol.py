@@ -62,12 +62,12 @@ def test_identity_texts_match_the_contract() -> None:
     assert f"```text\n{agent_profile.INSTRUCTIONS}\n```" in contract
 
 
-async def test_tools_list_has_hello_and_the_44_api_tools(dev_app: Starlette) -> None:
+async def test_tools_list_has_hello_and_the_48_api_tools(dev_app: Starlette) -> None:
     async with running(dev_app), mcp_session(dev_app) as session:
         await session.initialize()
         names = {t.name for t in (await session.list_tools()).tools}
     assert names == {spec.name for spec in INVENTORY} | {"hello"}
-    assert len(names) == 45
+    assert len(names) == 49
 
 
 async def test_person_token_travels_in_meta_over_http(settings_factory: Any, fake_api: FakeApi) -> None:
