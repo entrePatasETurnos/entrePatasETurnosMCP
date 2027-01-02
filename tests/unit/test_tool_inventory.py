@@ -23,6 +23,7 @@ EXPECTED_PER_AREA = {
     "stays": 14,
     "baths": 10,
     "events": 1,
+    "memories": 4,
     "accounts": 4,
     "roles": 2,
 }
@@ -30,8 +31,8 @@ WHO_SUFFIXES = ("(owner or administrator)", "(administrator only)", "(anyone)")
 FORBIDDEN_INPUTS = {"token", "password", "refresh_token", "id_token", "authorization", "api_token", "credential"}
 
 
-def test_inventory_has_44_operations_per_area() -> None:
-    assert len(INVENTORY) == 44
+def test_inventory_has_48_operations_per_area() -> None:
+    assert len(INVENTORY) == 48
     assert Counter(spec.area for spec in INVENTORY) == EXPECTED_PER_AREA
 
 

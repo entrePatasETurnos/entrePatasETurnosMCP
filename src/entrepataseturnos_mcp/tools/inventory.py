@@ -1,4 +1,4 @@
-"""The 44 API operations Patu exposes, one tool each (spec 004 FR-001/FR-010/FR-018, contracts/mcp-tools.md).
+"""The 48 API operations Patu exposes, one tool each (spec 004 FR-001/FR-010/FR-018, contracts/mcp-tools.md).
 
 Adding, removing or renaming a tool means changing this table on purpose; the inventory test compares it
 with the registered tools. Markers here are the ones the tools publish (FR-014).
@@ -7,7 +7,7 @@ with the registered tools. Markers here are the ones the tools publish (FR-014).
 from dataclasses import dataclass
 from typing import Literal
 
-Area = Literal["platform", "profile", "services", "pets", "stays", "baths", "events", "accounts", "roles"]
+Area = Literal["platform", "profile", "services", "pets", "stays", "baths", "events", "memories", "accounts", "roles"]
 Who = Literal["anyone", "own", "admin"]
 Method = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 
@@ -31,6 +31,7 @@ def _ro(name: str, path: str, area: Area, who: Who, method: Method = "GET") -> T
 
 _STAYS = "/v1/accommodation-bookings"
 _BATHS = "/v1/bath-appointments"
+_MEMORIES = "/v1/memories"
 
 INVENTORY: tuple[ToolSpec, ...] = (
     # platform, profile
@@ -96,6 +97,11 @@ INVENTORY: tuple[ToolSpec, ...] = (
     ToolSpec("baths_complete", "PUT", _BATHS + "/{id}/complete", "baths", "admin"),
     # events
     _ro("events_day", "/v1/events", "events", "admin"),
+    # memories
+    _ro("memories_list_mine", _MEMORIES, "memories", "own"),
+    ToolSpec("memory_save", "POST", _MEMORIES, "memories", "own"),
+    ToolSpec("memory_update", "PUT", _MEMORIES + "/{id}", "memories", "own", idempotent=True),
+    ToolSpec("memory_delete", "DELETE", _MEMORIES + "/{id}", "memories", "own", destructive=True, idempotent=True),
     # accounts, roles
     _ro("accounts_list", "/v1/users", "accounts", "admin"),
     _ro("accounts_get", "/v1/users/{user_id}", "accounts", "admin"),

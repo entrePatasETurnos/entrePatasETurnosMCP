@@ -89,6 +89,19 @@
 
 `status` is one of `registered`, `approved`, `denied`, `completed`. Baths have no cancel; the owner deletes the appointment instead.
 
+## Memories
+
+What the assistant remembers about a person between conversations. The API's contract is its `specs/049-user-memories/contracts/rest-api.md`.
+
+| Tool | API | Who | Markers | Inputs |
+|---|---|---|---|---|
+| `memories_list_mine` | GET `/v1/memories` | Own | RO I | none |
+| `memory_save` | POST `/v1/memories` | Own | – | `content` (1–300, one line), `category`, `pet_id`? (absent: about the person) |
+| `memory_update` | PUT `/v1/memories/{id}` | Own | I | `id`, `content` |
+| `memory_delete` | DELETE `/v1/memories/{id}` | Own | D I | `id` |
+
+`category` is one of `preference`, `care`, `behavior`, `other`. No tool takes an account: the API uses the token's. Here `Own` is strict: an administrator reaches only their own memories. Conflicts are `memory_already_exists` and `memory_limit_reached` (20 per account).
+
 ## Events, accounts and roles
 
 | Tool | API | Who | Markers | Inputs |
@@ -116,4 +129,4 @@ These API operations have no tool, and no tool takes or returns their secrets:
 - `/v1/users/resend-verification`
 - `/v1/users/me/push-devices/**`
 
-**Count**: 44 API tools + `hello` = 45 registered tools.
+**Count**: 48 API tools + `hello` = 49 registered tools.

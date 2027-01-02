@@ -146,6 +146,12 @@ async def test_capacity_conflict_is_explained(patu: Any, fake_api: FakeApi) -> N
         ("accounts_list", {"role": "OWNER"}),
         ("roles_change_get", {"role_change_id": "not-a-uuid"}),
         ("pets_photo_add", {"pet_id": 1, "data": "data:image/gif;base64,R0lGOD"}),
+        ("memory_save", {"content": "", "category": "care"}),
+        ("memory_save", {"content": "x" * 301, "category": "care"}),
+        ("memory_save", {"content": "duas\nlinhas", "category": "care"}),
+        ("memory_save", {"content": "Prefere sábado", "category": "allergy"}),
+        ("memory_save", {"content": "Prefere sábado", "category": "care", "pet_id": 0}),
+        ("memory_update", {"id": 0, "content": "Prefere sábado"}),
     ],
 )
 async def test_inputs_outside_the_api_limits_never_reach_the_api(
@@ -175,6 +181,20 @@ async def test_admin_tools_report_a_client_refusal_and_never_escalate(patu: Any,
     assert data["status"] == 403
     assert len(fake_api.requests) == 1
     assert fake_api.last.headers["Authorization"] == f"Bearer {OWNER_TOKEN}"
+
+
+async def test_memory_limit_is_explained(patu: Any, fake_api: FakeApi) -> None:
+    fake_api.answer((409, {"error": "memory_limit_reached", "message": "limite de 20 memórias atingido"}))
+    result = await call_tool(
+        patu, "memory_save", {"content": "Prefere sábado", "category": "preference"}, token=OWNER_TOKEN
+    )
+    assert result.is_error is True
+    assert result_json(result) == {
+        "category": "conflict",
+        "status": 409,
+        "error": "memory_limit_reached",
+        "message": "limite de 20 memórias atingido",
+    }
 
 
 async def test_events_day_groups_by_pet_without_links(patu: Any, fake_api: FakeApi) -> None:
@@ -235,6 +255,8 @@ def _minimal_arguments(tool: str) -> dict[str, Any]:
         "date": "2026-12-20",
         "starts_at": "2026-12-20T10:00:00-03:00",
         "reason": "Motivo",
+        "content": "Tem medo de secador",
+        "category": "care",
         "role": "CLIENT",
         "role_change_id": "6f1c2a52-0d4e-4a5b-9f0e-2f1a3b4c5d6e",
     }
